@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>SECTOR 7: THE END</title>
+    <style>
+        body { margin: 0; background: #000; overflow: hidden; touch-action: none; font-family: 'Courier New', monospace; color: white; }
+        canvas { display: block; }
+        .overlay { position: absolute; top: 0; left: 0; width: 100%; height: 100%; display: flex; flex-direction: column; justify-content: center; align-items: center; background: black; z-index: 100; text-align: center; }
+        button { background: #111; color: #ff0000; border: 2px solid #ff0000; padding: 12px; margin: 5px; width: 240px; font-size: 16px; }
+        #cheat-menu { position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: rgba(20,0,0,0.98); z-index: 110; display: none; flex-direction: column; justify-content: center; align-items: center; }
+        #story-box { position: absolute; top: 20%; left: 10%; width: 80%; background: rgba(0,0,0,0.9); border: 1px solid red; padding: 15px; color: red; display: none; z-index: 80; font-size: 14px; }
+        #ui { position: absolute; top: 10px; left: 10px; color: red; pointer-events: none; z-index: 10; }
+        #final-scene { position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: black; z-index: 200; display: none; flex-direction: column; justify-content: center; align-items: center; color: white; }
+    </style>
+</head>
+<body>
+
+<div id="menu" class="overlay">
+    <h1 style="color:red; text-shadow: 0 0 15px red;">S.E.C.T.O.R. 7</h1>
+    <button onclick="startGame()">ИНИЦИИРОВАТЬ ПОБЕГ</button>
+    <button id="cheatOpenBtn" style="display:none; color: gold; border-color: gold;" onclick="openCheats()">КОНСОЛЬ ЧИТОВ</button>
+    <button id="resetBtn" style="display:none; color: #444; border-color: #444; font-size: 10px;" onclick="resetProgress()">СБРОС ДАННЫХ</button>
+</div>
+
+<div id="cheat-menu">
+    <h2 style="color: gold;">DEBUG MODE</h2>
+    <div style="margin:10px;">СКОРОСТЬ: <input type="range" id="cS" min="1" max="35" value="4" oninput="applyCh()"></div>
+    <div style="margin:10px;">СВЕТ: <input type="range" id="cL" min="50" max="1500" value="250" oninput="applyCh()"></div>
+    <div><label><input type="checkbox" id="cG" onchange="applyCh()"> БЕССМЕРТИЕ</label></div>
+    <div><label><input type="checkbox" id="cN" onchange="applyCh()"> NOCLIP (СТЕНЫ)</label></div>
+    <button onclick="closeCheats()">ВЫХОД</button>
+</div>
+
+<div id="final-scene">
+    <h1 style="color: #0f0;">ВЫХОД НАЙДЕН</h1>
+    <p id="final-text" style="padding: 20px; text-align: center; color: #aaa;"></p>
+    <div style="font-size: 80px; margin: 20px;">👤</div>
+    <button onclick="location.reload()" style="border-color: #0f0; color: #0f0;">В ГЛАВНОЕ МЕНЮ</button>
+</div>
+
+<div id="story-box"></div>
+<div id="ui" style="display:none;">ДАННЫЕ: <span id="count">0/3</span> | <span id="stealth-ui">🙈</span></div>
+<canvas id="game"></canvas>
+
+<script>
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+let gameOn = false;
+
+const p = { x: 150, y: 150, r: 15, a: 0, s: 4, l: 250, inv: 0, god: false, noclip: false, hide: true };
+const enemies = [{x: 900, y: 500, t: '👹', s: 1.8}, {x: 1800, y: 1800, t: '👻', s: 3.2}];
+const walls = [{x:0, y:0, w:2000, h:20}, {x:0, y:1980, w:2000, h:20}, {x:0, y:0, w:20, h:2000}, {x:1980, y:0, w:20, h:2000}, {x:400, y:400, w:40, h:800}, {x:1200, y:1000, w:600, h:40}];
+const items = [
+    {x: 600, y: 200, icon: '📄', got: false, msg: "ЗАПИСЬ: 'Оно не видит тебя, пока ты не шевелишься...'"},
+    {x: 1800, y: 1500, icon: '📄', got: false, msg: "ЗАПИСЬ: 'Свет — это и спасение, и метка для них.'"},
+    {x: 1000, y: 1800, icon: '📄', got: false, msg: "ЗАПИСЬ: 'Протокол 7 активен. Лифт в конце коридора.'"}
+];
+
+const joy = { active: false, sx: 0, sy: 0, cx: 0, cy: 0 };
+
+function checkProgress() {
+    if(localStorage.getItem('h_won') === 'true') {
+        document.getElementById('cheatOpenBtn').style.display = 'block';
+        document.getElementById('resetBtn').style.display = 'block';
+    }
+}
+checkProgress();
+
+function startGame() { 
+    document.getElementById('menu').style.display = 'none'; 
+    document.getElementById('ui').style.display = 'block';
+    gameOn = true; resize(); draw(); 
+}
+
+function openCheats() { document.getElementById('cheat-menu').style.display = 'flex'; }
+function closeCheats() { document.getElementById('cheat-menu').style.display = 'none'; }
+function applyCh() {
+    p.s = parseInt(document.getElementById('cS').value);
+    p.l = parseInt(document.getElementById('cL').value);
+    p.god = document.getElementById('cG').checked;
+    p.noclip = document.getElementById('cN').checked;
+}
+function resetProgress() { localStorage.clear(); location.reload(); }
+
+function showStory(t) {
+    const b = document.getElementById('story-box');
+    b.innerText = t; b.style.display = 'block';
+    setTimeout(() => b.style.display = 'none', 4000);
+}
+
+function startFinalCutscene() {
+    gameOn = false;
+    localStorage.setItem('h_won', 'true');
+    const sc = document.getElementById('final-scene');
+    const txt = document.getElementById('final-text');
+    sc.style.display = 'flex';
+    txt.innerText = "Ты выбрался из Сектора 7. Но мир снаружи оказался еще более темным, чем эти коридоры... Твои данные изменят всё.";
+}
+
+function collision(nx, ny) {
+    if(p.noclip) return false;
+    return walls.some(w => nx+p.r > w.x && nx-p.r < w.x+w.w && ny+p.r > w.y && ny-p.r < w.y+w.h);
+}
+
+window.addEventListener('touchstart', e => {
+    if(e.touches[0].clientX < window.innerWidth / 2) {
+        joy.active = true; joy.sx = e.touches[0].clientX; joy.sy = e.touches[0].clientY;
+        joy.cx = joy.sx; joy.cy = joy.sy;
+    }
+});
+window.addEventListener('touchmove', e => { if(joy.active) { joy.cx = e.touches[0].clientX; joy.cy = e.touches[0].clientY; }});
+window.addEventListener('touchend', () => { joy.active = false; p.hide = true; });
+
+function loop() {
+    if(!gameOn) return;
+    if(joy.active) {
+        const dx = joy.cx - joy.sx, dy = joy.cy - joy.sy, d = Math.hypot(dx, dy);
+        if(d > 5) {
+            p.a = Math.atan2(dy, dx);
+            p.hide = d < 40;
+            const spd = p.hide ? p.s / 2 : p.s;
+            const nx = p.x + Math.cos(p.a) * spd, ny = p.y + Math.sin(p.a) * spd;
+            if(!collision(nx, p.y)) p.x = nx;
+            if(!collision(p.x, ny)) p.y = ny;
+        }
+    } else { p.hide = true; }
+
+    document.getElementById('stealth-ui').innerText = p.hide ? "🙈" : "👀";
+
+    enemies.forEach(en => {
+        const d = Math.hypot(p.x - en.x, p.y - en.y);
+        if(!p.hide || d < 120) {
+            en.x += (p.x - en.x)/d * en.s; en.y += (p.y - en.y)/d * en.s;
+        }
+        if(d < 25 && !p.god) { alert("ОБЪЕКТ УСТРАНЕН"); location.reload(); }
+    });
+
+    items.forEach(it => {
+        if(!it.got && Math.hypot(p.x - it.x, p.y - it.y) < 40) {
+            it.got = true; p.inv++;
+            document.getElementById('count').innerText = p.inv + "/3";
+            showStory(it.msg);
+            if(p.inv === 3) startFinalCutscene();
+        }
+    });
+}
+
+function draw() {
+    if(!gameOn) return; loop();
+    ctx.fillStyle = 'black'; ctx.fillRect(0,0,canvas.width, canvas.height);
+    ctx.save(); ctx.translate(canvas.width/2 - p.x, canvas.height/2 - p.y);
+    
+    ctx.fillStyle = '#111'; walls.forEach(w => ctx.fillRect(w.x, w.y, w.w, w.h));
+    items.forEach(it => { if(!it.got) { ctx.font = '30px Arial'; ctx.fillText(it.icon, it.x-15, it.y+15); }});
+
+    ctx.save();
+    ctx.globalCompositeOperation = 'destination-in';
+    const g = ctx.createRadialGradient(p.x, p.y, 20, p.x, p.y, p.l);
+    g.addColorStop(0, 'rgba(0,0,0,1)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(p.x, p.y, p.l, 0, 7); ctx.fill();
+    ctx.restore();
+
+    enemies.forEach(en => { ctx.font = '40px Arial'; ctx.fillText(en.t, en.x-20, en.y+20); });
+    ctx.fillStyle = p.god ? 'gold' : (p.hide ? '#444' : '#fff');
+    ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, 7); ctx.fill();
+    ctx.restore();
+
+    if(joy.active) {
+        ctx.strokeStyle = 'rgba(255,0,0,0.3)'; ctx.beginPath(); ctx.arc(joy.sx, joy.sy, 50, 0, 7); ctx.stroke();
+        ctx.fillStyle = 'rgba(255,0,0,0.1)'; ctx.beginPath(); ctx.arc(joy.cx, joy.cy, 20, 0, 7); ctx.fill();
+    }
+    requestAnimationFrame(draw);
+}
+function resize() { canvas.width = window.innerWidth; canvas.height = window.innerHeight; }
+window.onresize = resize;
+</script>
+</body>
+</html>
